@@ -228,7 +228,7 @@ STORED AS PARQUET;"></textarea>
             
             const columnsPart = createTableMatch[1];
             
-            const columns = columnsPart.split(',');
+            const columns = splitByTopLevelCommas(columnsPart);
             
             for (let column of columns) {
                 column = column.trim();
@@ -237,16 +237,51 @@ STORED AS PARQUET;"></textarea>
                     continue;
                 }
                 
-                const parts = column.split(/\s+/);
-                if (parts.length > 0) {
-                    const fieldName = parts[0].replace(/^`|`$/g, '');
-                    if (fieldName) {
-                        fields.push(fieldName);
-                    }
+                const spaceIndex = column.indexOf(' ');
+                let fieldName;
+                if (spaceIndex === -1) {
+                    fieldName = column;
+                } else {
+                    fieldName = column.substring(0, spaceIndex);
+                }
+                
+                fieldName = fieldName.replace(/^`|`$/g, '');
+                
+                if (fieldName) {
+                    fields.push(fieldName);
                 }
             }
             
             return fields;
+        }
+        
+        function splitByTopLevelCommas(str) {
+            const result = [];
+            let current = '';
+            let parenthesisDepth = 0;
+            
+            for (let i = 0; i < str.length; i++) {
+                const char = str[i];
+                
+                if (char === '(') {
+                    parenthesisDepth++;
+                    current += char;
+                } else if (char === ')') {
+                    parenthesisDepth--;
+                    current += char;
+                } else if (char === ',' && parenthesisDepth === 0) {
+                    result.push(current);
+                    current = '';
+                } else {
+                    current += char;
+                }
+            }
+            
+            if (current.trim()) {
+                result.push(current);
+            }
+            
+            return result;
         }
         
         function copyResult() {
