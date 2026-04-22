@@ -266,10 +266,116 @@ CREATE TABLE t1 (
                 return [];
             }
 
-            const lines = sql.split('\n');
-            let inTableDefinition = false;
             const columns = [];
+            
+            const createTableMatch = sql.match(/CREATE\s+(?:EXTERNAL\s+)?TABLE\s+[^(]*\(([\s\S]*)/i);
+            if (!createTableMatch) {
+                return columns;
+            }
 
+            let content = createTableMatch[1];
+            let parenCount = 1;
+            let endIndex = -1;
+
+            for (let i = 0; i < content.length; i++) {
+                if (content[i] === '(') {
+                    parenCount++;
+                } else if (content[i] === ')') {
+                    parenCount--;
+                    if (parenCount === 0) {
+                        endIndex = i;
+                        break;
+                    }
+                }
+            }
+
+            if (endIndex === -1) {
+                return columns;
+            }
+
+            content = content.substring(0, endIndex);
+            const fieldDefs = splitFields(content);
+
+            for (let fieldDef of fieldDefs) {
+                const fieldName = extractFieldName(fieldDef);
+                if (fieldName) {
+                    columns.push(fieldName);
+                }
+            }
+
+            return columns;
+        }
+
+        function splitFields(content) {
+            const fields = [];
+            let current = '';
+            let inSingleQuote = false;
+            let inDoubleQuote = false;
+            let parenDepth = 0;
+
+            for (let i = 0; i < content.length; i++) {
+                const char = content[i];
+
+                if (char === "'" && !inDoubleQuote) {
+                    inSingleQuote = !inSingleQuote;
+                } else if (char === '"' && !inSingleQuote) {
+                    inDoubleQuote = !inDoubleQuote;
+                } else if (!inSingleQuote && !inDoubleQuote) {
+                    if (char === '(') {
+                        parenDepth++;
+                    } else if (char === ')') {
+                        parenDepth--;
+                    } else if (char === ',' && parenDepth === 0) {
+                        fields.push(current.trim());
+                        current = '';
+                        continue;
+                    }
+                }
+
+                current += char;
+            }
+
+            if (current.trim()) {
+                fields.push(current.trim());
+            }
+
+            return fields;
+        }
+
+        function extractFieldName(fieldDef) {
+            if (!fieldDef || fieldDef.trim() === '') {
+                return null;
+            }
+
+            let cleanDef = fieldDef;
+
+            const singleQuotePattern = /'[^']*'/g;
+            const doubleQuotePattern = /"[^"]*"/g;
+            cleanDef = cleanDef.replace(singleQuotePattern, '');
+            cleanDef = cleanDef.replace(doubleQuotePattern, '');
+
+            const commentIndex = cleanDef.toLowerCase().indexOf('comment');
+            if (commentIndex !== -1) {
+                cleanDef = cleanDef.substring(0, commentIndex);
+            }
+
+            cleanDef = cleanDef.trim();
+            const words = cleanDef.split(/\s+/);
+
+            if (words.length > 0) {
+                let fieldName = words[0];
+                fieldName = fieldName.replace(/^[`(]/, '').replace(/[`)]$/, '');
+                fieldName = fieldName.trim();
+                
+                if (fieldName && !isDataType(fieldName)) {
+                    return fieldName;
+                }
+            }
+
+            return null;
+        }
+
+        function isDataType(word) {
             const dataTypes = [
                 'INT', 'BIGINT', 'SMALLINT', 'TINYINT',
                 'STRING', 'VARCHAR', 'CHAR',
@@ -278,75 +384,7 @@ CREATE TABLE t1 (
                 'BOOLEAN', 'BINARY',
                 'ARRAY', 'MAP', 'STRUCT', 'UNIONTYPE'
             ];
-
-            const dataTypePattern = new RegExp(
-                '^\\s*(' + dataTypes.map(dt => dt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')',
-                'i'
-            );
-
-            for (let line of lines) {
-                line = line.trim();
-
-                if (line.toLowerCase().includes('create table') || 
-                    line.toLowerCase().includes('create external table')) {
-                    inTableDefinition = true;
-                    continue;
-                }
-
-                if (!inTableDefinition) continue;
-
-                if (line.startsWith(')') || line.startsWith(')') || 
-                    line.toLowerCase().startsWith('comment') || 
-                    line.toLowerCase().startsWith('partitioned') ||
-                    line.toLowerCase().startsWith('clustered') ||
-                    line.toLowerCase().startsWith('stored') ||
-                    line.toLowerCase().startsWith('location') ||
-                    line.toLowerCase().startsWith('tblproperties') ||
-                    line.toLowerCase().startsWith('row format') ||
-                    line.toLowerCase().startsWith('fields terminated')) {
-                    break;
-                }
-
-                if (line === '' || line === ',' || line.startsWith('--')) {
-                    continue;
-                }
-
-                let cleanLine = line;
-                
-                const commentIndex = cleanLine.toLowerCase().indexOf("comment");
-                if (commentIndex !== -1) {
-                    cleanLine = cleanLine.substring(0, commentIndex);
-                }
-
-                const defaultIndex = cleanLine.toLowerCase().indexOf("default");
-                if (defaultIndex !== -1) {
-                    cleanLine = cleanLine.substring(0, defaultIndex);
-                }
-
-                const notNullIndex = cleanLine.toLowerCase().indexOf("not null");
-                if (notNullIndex !== -1) {
-                    cleanLine = cleanLine.substring(0, notNullIndex);
-                }
-
-                cleanLine = cleanLine.replace(/,$/, '').trim();
-                cleanLine = cleanLine.replace(/[()].*$/, '').trim();
-
-                const words = cleanLine.split(/\s+/);
-                if (words.length >= 1) {
-                    let columnName = words[0];
-                    columnName = columnName.replace(/^`/, '').replace(/`$/, '');
-                    columnName = columnName.replace(/^\(/, '');
-
-                    if (columnName && columnName !== '' && 
-                        !dataTypes.includes(columnName.toUpperCase())) {
-                        if (columnName && !columns.includes(columnName)) {
-                            columns.push(columnName);
-                        }
-                    }
-                }
-            }
-
-            return columns;
+            return dataTypes.includes(word.toUpperCase());
         }
 
         btnExtract.addEventListener('click', () => {
