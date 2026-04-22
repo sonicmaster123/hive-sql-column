@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hive 建表语句字段提取工具</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #1e1e1e;
+            color: #d4d4d4;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header {
+            background-color: #252526;
+            padding: 20px 30px;
+            border-bottom: 1px solid #3c3c3c;
+        }
+
+        .header h1 {
+            color: #569cd6;
+            font-size: 24px;
+            font-weight: 600;
+        }
+
+        .container {
+            display: flex;
+            flex: 1;
+            padding: 20px;
+            gap: 20px;
+        }
+
+        .panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background-color: #252526;
+            border-radius: 8px;
+            border: 1px solid #3c3c3c;
+            overflow: hidden;
+        }
+
+        .panel-header {
+            padding: 15px 20px;
+            background-color: #2d2d30;
+            border-bottom: 1px solid #3c3c3c;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .panel-header h2 {
+            font-size: 16px;
+            font-weight: 500;
+            color: #dcdcaa;
+        }
+
+        .panel-body {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 15px;
+        }
+
+        textarea {
+            flex: 1;
+            background-color: #1e1e1e;
+            color: #d4d4d4;
+            border: 1px solid #3c3c3c;
+            border-radius: 4px;
+            padding: 15px;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 14px;
+            line-height: 1.6;
+            resize: none;
+            outline: none;
+        }
+
+        textarea:focus {
+            border-color: #569cd6;
+        }
+
+        .output-textarea {
+            background-color: #1e1e1e;
+            color: #4ec9b0;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            padding: 15px 20px;
+            background-color: #2d2d30;
+            border-top: 1px solid #3c3c3c;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .btn-extract {
+            background-color: #569cd6;
+            color: #fff;
+        }
+
+        .btn-extract:hover {
+            background-color: #4190d6;
+        }
+
+        .btn-copy {
+            background-color: #4ec9b0;
+            color: #fff;
+        }
+
+        .btn-copy:hover {
+            background-color: #3db89f;
+        }
+
+        .btn-clear {
+            background-color: #f44747;
+            color: #fff;
+        }
+
+        .btn-clear:hover {
+            background-color: #d73a3a;
+        }
+
+        button:active {
+            transform: translateY(1px);
+        }
+
+        .field-count {
+            font-size: 13px;
+            color: #858585;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #4ec9b0;
+            color: #fff;
+            padding: 12px 24px;
+            border-radius: 6px;
+            font-size: 14px;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            pointer-events: none;
+        }
+
+        .toast.show {
+            opacity: 1;
+        }
+
+        .toast.error {
+            background-color: #f44747;
+        }
+
+        .example {
+            margin-top: 10px;
+            padding: 10px;
+            background-color: #1e1e1e;
+            border-radius: 4px;
+            border: 1px solid #3c3c3c;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 12px;
+            color: #ce9178;
+            line-height: 1.5;
+        }
+
+        .example-title {
+            font-size: 12px;
+            color: #858585;
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Hive 建表语句字段提取工具</h1>
+    </div>
+
+    <div class="container">
+        <div class="panel">
+            <div class="panel-header">
+                <h2>输入 Hive 建表语句</h2>
+            </div>
+            <div class="panel-body">
+                <textarea id="inputText" placeholder="请粘贴 Hive 建表语句，例如：
+CREATE TABLE t1 (
+    id INT,
+    name STRING COMMENT '姓名',
+    age INT,
+    salary DECIMAL(10,2),
+    create_time TIMESTAMP
+) COMMENT '用户表';"></textarea>
+                <div class="example-title">示例：</div>
+                <div class="example">CREATE TABLE employee (
+    id INT,
+    name STRING COMMENT '姓名',
+    age INT,
+    salary DECIMAL(10,2),
+    department STRING COMMENT '部门',
+    hire_date DATE,
+    update_time TIMESTAMP
+) COMMENT '员工信息表';</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">
+                <h2>提取结果</h2>
+                <span class="field-count" id="fieldCount">共 0 个字段</span>
+            </div>
+            <div class="panel-body">
+                <textarea id="outputText" class="output-textarea" placeholder="点击「提取」按钮后，字段列表将显示在这里..." readonly></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div class="button-group">
+        <button class="btn-extract" id="btnExtract">提取</button>
+        <button class="btn-copy" id="btnCopy">复制</button>
+        <button class="btn-clear" id="btnClear">清空</button>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        const inputText = document.getElementById('inputText');
+        const outputText = document.getElementById('outputText');
+        const fieldCount = document.getElementById('fieldCount');
+        const btnExtract = document.getElementById('btnExtract');
+        const btnCopy = document.getElementById('btnCopy');
+        const btnClear = document.getElementById('btnClear');
+        const toast = document.getElementById('toast');
+
+        function showToast(message, isError = false) {
+            toast.textContent = message;
+            toast.className = 'toast show';
+            if (isError) {
+                toast.classList.add('error');
+            }
+            setTimeout(() => {
+                toast.className = 'toast';
+            }, 2000);
+        }
+
+        function extractColumns(sql) {
+            if (!sql || sql.trim() === '') {
+                return [];
+            }
+
+            const columns = [];
+            
+            const createTableMatch = sql.match(/CREATE\s+(?:EXTERNAL\s+)?TABLE\s+[^(]*\(([\s\S]*)/i);
+            if (!createTableMatch) {
+                return columns;
+            }
+
+            let content = createTableMatch[1];
+            let parenCount = 1;
+            let endIndex = -1;
+
+            for (let i = 0; i < content.length; i++) {
+                if (content[i] === '(') {
+                    parenCount++;
+                } else if (content[i] === ')') {
+                    parenCount--;
+                    if (parenCount === 0) {
+                        endIndex = i;
+                        break;
+                    }
+                }
+            }
+
+            if (endIndex === -1) {
+                return columns;
+            }
+
+            content = content.substring(0, endIndex);
+            const fieldDefs = splitFields(content);
+
+            for (let fieldDef of fieldDefs) {
+                const fieldName = extractFieldName(fieldDef);
+                if (fieldName) {
+                    columns.push(fieldName);
+                }
+            }
+
+            return columns;
+        }
+
+        function splitFields(content) {
+            const fields = [];
+            let current = '';
+            let inSingleQuote = false;
+            let inDoubleQuote = false;
+            let parenDepth = 0;
+
+            for (let i = 0; i < content.length; i++) {
+                const char = content[i];
+
+                if (char === "'" && !inDoubleQuote) {
+                    inSingleQuote = !inSingleQuote;
+                } else if (char === '"' && !inSingleQuote) {
+                    inDoubleQuote = !inDoubleQuote;
+                } else if (!inSingleQuote && !inDoubleQuote) {
+                    if (char === '(') {
+                        parenDepth++;
+                    } else if (char === ')') {
+                        parenDepth--;
+                    } else if (char === ',' && parenDepth === 0) {
+                        fields.push(current.trim());
+                        current = '';
+                        continue;
+                    }
+                }
+
+                current += char;
+            }
+
+            if (current.trim()) {
+                fields.push(current.trim());
+            }
+
+            return fields;
+        }
+
+        function extractFieldName(fieldDef) {
+            if (!fieldDef || fieldDef.trim() === '') {
+                return null;
+            }
+
+            let cleanDef = fieldDef;
+
+            const singleQuotePattern = /'[^']*'/g;
+            const doubleQuotePattern = /"[^"]*"/g;
+            cleanDef = cleanDef.replace(singleQuotePattern, '');
+            cleanDef = cleanDef.replace(doubleQuotePattern, '');
+
+            const commentIndex = cleanDef.toLowerCase().indexOf('comment');
+            if (commentIndex !== -1) {
+                cleanDef = cleanDef.substring(0, commentIndex);
+            }
+
+            cleanDef = cleanDef.trim();
+            const words = cleanDef.split(/\s+/);
+
+            if (words.length > 0) {
+                let fieldName = words[0];
+                fieldName = fieldName.replace(/^[`(]/, '').replace(/[`)]$/, '');
+                fieldName = fieldName.trim();
+                
+                if (fieldName && !isDataType(fieldName)) {
+                    return fieldName;
+                }
+            }
+
+            return null;
+        }
+
+        function isDataType(word) {
+            const dataTypes = [
+                'INT', 'BIGINT', 'SMALLINT', 'TINYINT',
+                'STRING', 'VARCHAR', 'CHAR',
+                'DOUBLE', 'FLOAT', 'DECIMAL',
+                'DATE', 'TIMESTAMP',
+                'BOOLEAN', 'BINARY',
+                'ARRAY', 'MAP', 'STRUCT', 'UNIONTYPE'
+            ];
+            return dataTypes.includes(word.toUpperCase());
+        }
+
+        btnExtract.addEventListener('click', () => {
+            const sql = inputText.value;
+            const columns = extractColumns(sql);
+
+            if (columns.length === 0) {
+                outputText.value = '';
+                fieldCount.textContent = '共 0 个字段';
+                showToast('未能提取到字段，请检查输入格式', true);
+                return;
+            }
+
+            outputText.value = columns.join(',');
+            fieldCount.textContent = `共 ${columns.length} 个字段`;
+            showToast('提取成功！');
+        });
+
+        btnCopy.addEventListener('click', () => {
+            const text = outputText.value;
+            if (!text) {
+                showToast('没有可复制的内容', true);
+                return;
+            }
+
+            navigator.clipboard.writeText(text).then(() => {
+                showToast('已复制到剪贴板！');
+            }).catch(() => {
+                outputText.select();
+                document.execCommand('copy');
+                showToast('已复制到剪贴板！');
+            });
+        });
+
+        btnClear.addEventListener('click', () => {
+            inputText.value = '';
+            outputText.value = '';
+            fieldCount.textContent = '共 0 个字段';
+            showToast('已清空');
+        });
+
+        inputText.addEventListener('keydown', (e) => {
+            if (e.ctrlKey && e.key === 'Enter') {
+                btnExtract.click();
+            }
+        });
+    </script>
+</body>
+</html>
